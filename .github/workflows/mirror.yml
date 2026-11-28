@@ -1,0 +1,49 @@
+# Copies status.quantlogic.io to GitHub Pages about every 10 minutes (mirror.py).
+# Public repository: Actions minutes are free here.
+name: Copy status page
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python mirror.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      # GitHub turns off scheduled workflows after 60 days without a commit: one small commit a day keeps it on.
+      - name: Daily keep-alive
+        if: github.event_name == 'schedule'
+        run: |
+          today=$(date -u +%F)
+          if [ "$(cat last-day.txt 2>/dev/null)" != "$today" ]; then
+            echo "$today" > last-day.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add last-day.txt
+            git commit -m "Keep-alive $today"
+            git push
+          fi
